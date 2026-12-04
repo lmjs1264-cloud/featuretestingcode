@@ -57,24 +57,42 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 class MainViewController: CAPBridgeViewController {
     private var navigationLogger: NavigationLogger?
 
-    // MARK: Opening animation
+    // MARK: Logo loading screen
     // The launch screen (LaunchScreen.storyboard) shows the glym logo on blue.
     // This overlay starts identical to it, gently "breathes" while glym loads,
-    // then zooms and fades away once the first page has loaded.
+    // then zooms and fades away. It also comes back for any full page change that
+    // takes longer than a moment (e.g. signing in), so the person never sees a blank.
     private var splash: UIView?
     private var splashLogo: UIImageView?
-    private let splashShownAt = Date()
+    private var splashShownAt = Date()
+    private var loadingToken = 0
+    private static let glymBlue = UIColor(red: 24 / 255.0, green: 63 / 255.0, blue: 144 / 255.0, alpha: 1)
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        showSplash()
+        presentSplash(fadeIn: false) // first launch: continue straight from the launch screen
     }
 
-    private func showSplash() {
-        let blue = UIColor(red: 24 / 255.0, green: 63 / 255.0, blue: 144 / 255.0, alpha: 1)
+    /// A full page change started; show the logo if it isn't done within 0.2s.
+    func pageLoadStarted() {
+        loadingToken += 1
+        let token = loadingToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self = self, token == self.loadingToken, self.splash == nil else { return }
+            self.presentSplash(fadeIn: true)
+        }
+    }
+
+    /// The page finished (or stopped) loading.
+    func pageLoadEnded() {
+        loadingToken += 1 // cancels any pending "show"
+        hideSplash()
+    }
+
+    private func presentSplash(fadeIn: Bool) {
         let overlay = UIView(frame: view.bounds)
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        overlay.backgroundColor = blue
+        overlay.backgroundColor = MainViewController.glymBlue
         let logo = UIImageView(image: UIImage(named: "SplashLogo"))
         logo.contentMode = .scaleAspectFit
         logo.translatesAutoresizingMaskIntoConstraints = false
@@ -88,20 +106,26 @@ class MainViewController: CAPBridgeViewController {
         view.addSubview(overlay)
         splash = overlay
         splashLogo = logo
+        splashShownAt = Date()
 
+        if fadeIn {
+            overlay.alpha = 0
+            UIView.animate(withDuration: 0.15) { overlay.alpha = 1 }
+        }
         if !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.9, delay: 0.15,
                            options: [.autoreverse, .repeat, .curveEaseInOut, .allowUserInteraction]) {
                 logo.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
             }
         }
-        // Never stay on the logo longer than this, even if the page is slow.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            self?.hideSplash()
+        // Never stay on the logo longer than this, even if a page is slow.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self, weak overlay] in
+            guard let self = self, let overlay = overlay, overlay === self.splash else { return }
+            self.hideSplash()
         }
     }
 
-    func hideSplash() {
+    private func hideSplash() {
         guard let overlay = splash else { return }
         splash = nil
         let logo = splashLogo
@@ -145,7 +169,8 @@ class MainViewController: CAPBridgeViewController {
         webView.scrollView.alwaysBounceHorizontal = false
         guard let original = webView.navigationDelegate else { return }
         let logger = NavigationLogger(original: original)
-        logger.onPageLoaded = { [weak self] in self?.hideSplash() }
+        logger.onPageLoaded = { [weak self] in self?.pageLoadEnded() }
+        logger.onPageStarted = { [weak self] in self?.pageLoadStarted() }
         navigationLogger = logger // the web view only holds its delegate weakly
         webView.navigationDelegate = logger
     }
@@ -160,6 +185,8 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
     private let original: WKNavigationDelegate
     /// Called after each page finishes loading (used to end the opening animation).
     var onPageLoaded: (() -> Void)?
+    /// Called when a full page change starts (main frame).
+    var onPageStarted: (() -> Void)?
 
     init(original: WKNavigationDelegate) {
         self.original = original
@@ -214,7 +241,13 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
         }
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        onPageStarted?()
+        original.webView?(webView, didStartProvisionalNavigation: navigation)
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        onPageLoaded?()
         let e = error as NSError
         debugLog("🔎 NAV FAILED (before load) \(NavigationLogger.failingURL(error, webView)) -> \(e.domain) \(e.code): \(e.localizedDescription)")
         if NavigationLogger.isHarmless(error) { return }
@@ -222,6 +255,7 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        onPageLoaded?()
         let e = error as NSError
         debugLog("🔎 NAV FAILED (during load) \(NavigationLogger.failingURL(error, webView)) -> \(e.domain) \(e.code): \(e.localizedDescription)")
         if NavigationLogger.isHarmless(error) { return }
