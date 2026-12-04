@@ -1,0 +1,27 @@
+Please make these changes across the app. Work through them in order, and at the end give me a short list of what you changed for each one.
+
+1. CONTACT AVATARS
+Remove the colored avatars for people without a profile photo, and remove the "pick a color" option (on Add Someone, edit pages and anywhere else). People without a photo get one standard neutral grey avatar with their initials, the same everywhere. Remove the stored color field from the UI; existing saved colors can simply be ignored.
+
+2. NO OVERSCROLL / CLEANER PULL-TO-REFRESH
+The whole screen must never be pulled past the edges of the phone. Only the page's own content area should scroll.
+- Add `html, body { overscroll-behavior: none; }` and make sure html and body themselves don't scroll; the main content area is the scroll container.
+- Fixed headers and the bottom tab bar stay put while content scrolls.
+- Pull-to-refresh: limit the pull distance (about 70px), show a small spinner inside the content area, and don't move the header, tab bar or page background.
+
+3. SIGN-IN / SIGN-UP / FORGOT-PASSWORD SCREENS FIT THE SCREEN EXACTLY
+On the iPhone these screens can currently be scrolled a little past the screen. Make them exactly one screen tall: use 100dvh (not 100vh or min-h-screen plus extra padding), include the safe-area padding inside that height (env(safe-area-inset-top/bottom)), and only allow scrolling inside the form if the keyboard or a small screen actually needs it. Check every full-height page for the same 100vh + padding problem and fix it the same way.
+
+4. REMOVE THE REFERRAL PROGRAM COMPLETELY (website and app)
+Remove every referral feature, page, banner, card, invite/share button, referral link, "your friend gets…" text, referral trial (45 days) and referral pricing ($1.25/month, $15/year), on the website and in the app. Delete lib/referrals.js, components/ReferralComponents.jsx and any other referral components, routes and backend functions, and remove referral handling from checkout. Normal pricing stays: Founding $11.99/yr, Annual $19.99/yr, Monthly $1.99/mo, 14-day free trial. Do NOT change or cancel any existing subscriptions; people who already got referral pricing keep it until they cancel. Keep historical referral records in the database untouched, just unused.
+
+5. CLEAN UP AND SPEED UP
+Remove code that's no longer used: leftover LinkedIn import code, referral code, unused components, pages, helpers, imports, backend functions and npm packages. Lazy-load pages that aren't needed on first load. Make sure images are compressed and sized for mobile. Don't change any feature's behavior, and don't touch the phone-contacts, in-app purchase (lib/inAppPurchases.js, AppStorePaywall, syncAppStorePurchase), AI consent or account deletion code.
+
+6. WORDING: SHORT, SIMPLE, A LITTLE MORE TECHY
+Tighten the UI text everywhere (buttons, titles, empty states, toasts, settings):
+- Short and direct; sentence case; lead with the verb ("Add person", "Import", "Save").
+- No filler or cheerleading; one idea per line; numbers as digits.
+- Consistent terms: "people" for contacts in glym, "Premium" for the paid plan, "brief" for AI briefs.
+- Clean, slightly technical tone, e.g. "Sync complete", "No briefs yet", "Going Dark: 90+ days, no contact".
+Don't change wording required by Apple: the contacts explainer screens, the AI consent text, the subscription renewal text on the in-app upgrade screen, or the account deletion warning. After applying, list the main before → after text changes so I can review them.

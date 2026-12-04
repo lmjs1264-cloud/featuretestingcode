@@ -89,8 +89,8 @@ export default function PhoneContactsImportButton({ onImport, className = "" }) 
               pick.
             </p>
             <p className="text-sm text-gray-600 dark:text-gray-300 mb-5">
-              glym never changes or deletes the contacts on your phone, and you can change this anytime in
-              Settings.
+              glym never edits or deletes your phone's contacts. It only saves someone to your phone when you
+              tap Save to iPhone Contacts. You can change access anytime in Settings.
             </p>
             <button
               type="button"

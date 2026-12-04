@@ -1,6 +1,7 @@
 // deviceContacts.js — put in lib/ in Base44.
 // Opens the phone's own contact picker and returns what the person chose.
-// Read-only: it never changes the contacts on the phone. No npm packages.
+// It never edits or deletes phone contacts; it only ADDS one when the person
+// taps "Save to iPhone Contacts" (saveToPhoneContacts). No npm packages.
 //
 // Inside the Glymdot iPhone/Android app: opens the phone's contact screen.
 // Chrome on Android (website): opens Chrome's contact picker (can pick several).
@@ -113,4 +114,35 @@ export async function pickPhoneContacts() {
   }
 
   throw new Error("Importing phone contacts works in the Glymdot iPhone or Android app.");
+}
+
+/**
+ * Adds a glym contact to the phone's address book (app only).
+ * contact: { firstName, lastName, company, phone, phones[], email, emails[] }
+ * Notes are not copied: iOS doesn't let apps write contact notes.
+ */
+export async function saveToPhoneContacts(contact) {
+  if (contactsMode() !== "native") {
+    throw new Error("Saving to your phone works in the glym iPhone or Android app.");
+  }
+  const phones = (contact.phones?.length ? contact.phones : [contact.phone]).filter(Boolean);
+  const emails = (contact.emails?.length ? contact.emails : [contact.email]).filter(Boolean);
+  if (!contact.firstName && !contact.lastName && !phones.length && !emails.length) {
+    throw new Error("Add a name, phone number or email first.");
+  }
+  const payload = {
+    name: { given: contact.firstName || "", family: contact.lastName || "" },
+    phones: phones.map((number) => ({ type: "mobile", label: "mobile", number })),
+    emails: emails.map((address) => ({ type: "home", label: "home", address })),
+  };
+  if (contact.company) payload.organization = { company: contact.company };
+  try {
+    const { contactId } = await plugin().createContact({ contact: payload });
+    return contactId;
+  } catch (e) {
+    if (/permission/i.test(String(e?.message))) {
+      throw new Error("Contacts access is off. Turn it on in your phone's Settings > Glymdot > Contacts.");
+    }
+    throw e;
+  }
 }
