@@ -57,6 +57,72 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 class MainViewController: CAPBridgeViewController {
     private var navigationLogger: NavigationLogger?
 
+    // MARK: Opening animation
+    // The launch screen (LaunchScreen.storyboard) shows the glym logo on blue.
+    // This overlay starts identical to it, gently "breathes" while glym loads,
+    // then zooms and fades away once the first page has loaded.
+    private var splash: UIView?
+    private var splashLogo: UIImageView?
+    private let splashShownAt = Date()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        showSplash()
+    }
+
+    private func showSplash() {
+        let blue = UIColor(red: 24 / 255.0, green: 63 / 255.0, blue: 144 / 255.0, alpha: 1)
+        let overlay = UIView(frame: view.bounds)
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.backgroundColor = blue
+        let logo = UIImageView(image: UIImage(named: "SplashLogo"))
+        logo.contentMode = .scaleAspectFit
+        logo.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(logo)
+        NSLayoutConstraint.activate([
+            logo.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            logo.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
+            logo.widthAnchor.constraint(equalToConstant: 200),
+            logo.heightAnchor.constraint(equalToConstant: 200)
+        ])
+        view.addSubview(overlay)
+        splash = overlay
+        splashLogo = logo
+
+        if !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.9, delay: 0.15,
+                           options: [.autoreverse, .repeat, .curveEaseInOut, .allowUserInteraction]) {
+                logo.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
+            }
+        }
+        // Never stay on the logo longer than this, even if the page is slow.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            self?.hideSplash()
+        }
+    }
+
+    func hideSplash() {
+        guard let overlay = splash else { return }
+        splash = nil
+        let logo = splashLogo
+        splashLogo = nil
+        // Keep the logo up for at least ~0.6s so it never just flickers.
+        let wait = max(0, 0.6 - Date().timeIntervalSince(splashShownAt))
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            let reduceMotion = UIAccessibility.isReduceMotionEnabled
+            logo?.layer.removeAllAnimations()
+            UIView.animate(withDuration: reduceMotion ? 0.25 : 0.45, delay: 0,
+                           options: [.curveEaseIn, .beginFromCurrentState]) {
+                overlay.alpha = 0
+                if !reduceMotion {
+                    logo?.transform = CGAffineTransform(scaleX: 1.4, y: 1.4)
+                }
+            } completion: { _ in
+                overlay.removeFromSuperview()
+            }
+        }
+    }
+
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         guard let webView = webView else { return }
@@ -79,6 +145,7 @@ class MainViewController: CAPBridgeViewController {
         webView.scrollView.alwaysBounceHorizontal = false
         guard let original = webView.navigationDelegate else { return }
         let logger = NavigationLogger(original: original)
+        logger.onPageLoaded = { [weak self] in self?.hideSplash() }
         navigationLogger = logger // the web view only holds its delegate weakly
         webView.navigationDelegate = logger
     }
@@ -91,6 +158,8 @@ class MainViewController: CAPBridgeViewController {
 ///    showing the "Can't reach Glymdot" page. Real connection errors still show it.
 final class NavigationLogger: NSObject, WKNavigationDelegate {
     private let original: WKNavigationDelegate
+    /// Called after each page finishes loading (used to end the opening animation).
+    var onPageLoaded: (() -> Void)?
 
     init(original: WKNavigationDelegate) {
         self.original = original
@@ -161,6 +230,7 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         debugLog("🔎 NAV loaded \(NavigationLogger.describe(webView.url))")
+        onPageLoaded?()
         #if DEBUG
         // One line of layout facts, to diagnose gaps at the top/bottom of the screen.
         let js = """
