@@ -67,6 +67,10 @@ class MainViewController: CAPBridgeViewController {
         webView.backgroundColor = glymBackground
         webView.scrollView.backgroundColor = glymBackground
         webView.isOpaque = false
+        if #available(iOS 15.0, *) {
+            // The area iOS shows outside the web page (defaults to black in dark mode).
+            webView.underPageBackgroundColor = glymBackground
+        }
         // glym's web pages already pad for the notch and home bar themselves, so the
         // outer page shouldn't add its own spacing or rubber-band as a whole.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
@@ -157,6 +161,25 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         debugLog("🔎 NAV loaded \(NavigationLogger.describe(webView.url))")
+        #if DEBUG
+        // One line of layout facts, to diagnose gaps at the top/bottom of the screen.
+        let js = """
+        (function(){var d=document.documentElement,b=document.body,t=document.createElement('div');
+        t.style.cssText='position:fixed;top:0;left:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);visibility:hidden';
+        b.appendChild(t);var cs=getComputedStyle(t),r={inner:innerWidth+'x'+innerHeight,
+        vv:(window.visualViewport?Math.round(visualViewport.height):'-'),screen:screen.width+'x'+screen.height,
+        safeTop:cs.paddingTop,safeBottom:cs.paddingBottom,htmlBg:getComputedStyle(d).backgroundColor,
+        bodyBg:getComputedStyle(b).backgroundColor,bodyH:Math.round(b.getBoundingClientRect().height),
+        bodyBottom:Math.round(b.getBoundingClientRect().bottom),viewport:(document.querySelector('meta[name=viewport]')||{}).content};
+        b.removeChild(t);var nav=document.querySelector('nav');if(nav){var n=nav.getBoundingClientRect();r.navBottom=Math.round(n.bottom);r.navH=Math.round(n.height);}
+        return JSON.stringify(r);})()
+        """
+        let frame = webView.frame
+        let insets = webView.safeAreaInsets
+        webView.evaluateJavaScript(js) { result, _ in
+            debugLog("🔎 LAYOUT native frame=\(Int(frame.width))x\(Int(frame.height)) safe(top=\(Int(insets.top)) bottom=\(Int(insets.bottom))) web=\(result ?? "nil")")
+        }
+        #endif
         original.webView?(webView, didFinish: navigation)
     }
 
