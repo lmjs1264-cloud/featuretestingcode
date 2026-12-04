@@ -1,6 +1,50 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Glymdot</title></head>
-<body style="font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
-<p>Can't reach Glymdot. Check your internet connection and try again.</p>
-</body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>glym</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d1e22; color: #e7e9ee;
+    font: 16px/1.4 -apple-system, system-ui, sans-serif; overscroll-behavior: none; }
+  .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; padding: 24px; box-sizing: border-box; text-align: center; }
+  .spin { width: 28px; height: 28px; border: 3px solid #3a3d44; border-top-color: #2fa58b; border-radius: 50%;
+    animation: s 0.8s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  button { background: #2fa58b; color: #fff; border: 0; border-radius: 12px; padding: 12px 28px; font: inherit; }
+  .hidden { display: none; }
+  .muted { color: #9aa0aa; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="spin" class="spin" aria-hidden="true"></div>
+  <p id="msg">Connecting…</p>
+  <p id="hint" class="muted hidden">Check your internet connection.</p>
+  <button id="retry" class="hidden" type="button">Try again</button>
+</div>
+<script>
+  // Shown only when glymdot.com couldn't load. Retries quietly a few times,
+  // so a brief hiccup (e.g. during sign-in) never looks like an error.
+  var APP_URL = "https://glymdot.com";
+  var KEY = "glym-retries";
+  var tries = 0;
+  try { tries = parseInt(sessionStorage.getItem(KEY) || "0", 10); } catch (e) {}
+  function go() {
+    try { sessionStorage.setItem(KEY, String(tries + 1)); } catch (e) {}
+    location.replace(APP_URL);
+  }
+  function giveUp() {
+    try { sessionStorage.setItem(KEY, "0"); } catch (e) {}
+    document.getElementById("spin").classList.add("hidden");
+    document.getElementById("msg").textContent = "Can't reach glym.";
+    document.getElementById("hint").classList.remove("hidden");
+    document.getElementById("retry").classList.remove("hidden");
+  }
+  document.getElementById("retry").onclick = function () { tries = 0; go(); };
+  if (tries < 3 && navigator.onLine !== false) { setTimeout(go, 800 + tries * 1200); } else { giveUp(); }
+  window.addEventListener("online", function () { tries = 0; go(); });
+</script>
+</body>
+</html>

@@ -46,6 +46,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 // MARK: - glym web view setup
 
+/// Navigation logging for Xcode only; release (App Store) builds print nothing.
+@inline(__always) func debugLog(_ message: @autoclosure () -> String) {
+    #if DEBUG
+    print(message())
+    #endif
+}
+
 /// The app's main screen. Same as Capacitor's default, plus NavigationLogger.
 class MainViewController: CAPBridgeViewController {
     private var navigationLogger: NavigationLogger?
@@ -53,6 +60,13 @@ class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         guard let webView = webView else { return }
+        // Match glym's dark background so page changes (e.g. during sign-in)
+        // never flash white.
+        let glymBackground = UIColor(red: 0x1d / 255.0, green: 0x1e / 255.0, blue: 0x22 / 255.0, alpha: 1)
+        view.backgroundColor = glymBackground
+        webView.backgroundColor = glymBackground
+        webView.scrollView.backgroundColor = glymBackground
+        webView.isOpaque = false
         // glym's web pages already pad for the notch and home bar themselves, so the
         // outer page shouldn't add its own spacing or rubber-band as a whole.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
@@ -118,7 +132,7 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
         let method = navigationAction.request.httpMethod ?? "GET"
         let target = NavigationLogger.describe(navigationAction.request.url)
         let handler: (WKNavigationActionPolicy) -> Void = { policy in
-            print("🔎 NAV \(frame) \(method) \(target) -> \(policy == .allow ? "allowed" : "BLOCKED/opened outside")")
+            debugLog("🔎 NAV \(frame) \(method) \(target) -> \(policy == .allow ? "allowed" : "BLOCKED/opened outside")")
             decisionHandler(policy)
         }
         let handled: Void? = original.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: handler)
@@ -129,20 +143,20 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let e = error as NSError
-        print("🔎 NAV FAILED (before load) \(NavigationLogger.failingURL(error, webView)) -> \(e.domain) \(e.code): \(e.localizedDescription)")
+        debugLog("🔎 NAV FAILED (before load) \(NavigationLogger.failingURL(error, webView)) -> \(e.domain) \(e.code): \(e.localizedDescription)")
         if NavigationLogger.isHarmless(error) { return }
         original.webView?(webView, didFailProvisionalNavigation: navigation, withError: error)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         let e = error as NSError
-        print("🔎 NAV FAILED (during load) \(NavigationLogger.failingURL(error, webView)) -> \(e.domain) \(e.code): \(e.localizedDescription)")
+        debugLog("🔎 NAV FAILED (during load) \(NavigationLogger.failingURL(error, webView)) -> \(e.domain) \(e.code): \(e.localizedDescription)")
         if NavigationLogger.isHarmless(error) { return }
         original.webView?(webView, didFail: navigation, withError: error)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        print("🔎 NAV loaded \(NavigationLogger.describe(webView.url))")
+        debugLog("🔎 NAV loaded \(NavigationLogger.describe(webView.url))")
         original.webView?(webView, didFinish: navigation)
     }
 

@@ -67,7 +67,7 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSContactsUsageDescription</key>
-	<string>glym opens your contacts so you can choose people to add to glym. Your phone’s contacts are never changed.</string>
+	<string>glym opens your contacts so you can choose people to add to glym, and saves people from glym to your phone only when you tap Save to iPhone Contacts. glym never edits or deletes your existing contacts.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>glym uses your microphone to record voice notes about the people you add.</string>
 	<key>NSCameraUsageDescription</key>
