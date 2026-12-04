@@ -60,8 +60,8 @@ class MainViewController: CAPBridgeViewController {
     // MARK: Logo loading screen
     // The launch screen (LaunchScreen.storyboard) shows the glym logo on blue.
     // This overlay starts identical to it, gently "breathes" while glym loads,
-    // then zooms and fades away. It also comes back for any full page change that
-    // takes longer than a moment (e.g. signing in), so the person never sees a blank.
+    // then zooms and fades away. It comes back ONLY during the sign-in/sign-out flow
+    // (Apple, Base44 login, and the return into glym), never for normal navigation.
     private var splash: UIView?
     private var splashLogo: UIImageView?
     private var splashShownAt = Date()
@@ -73,7 +73,7 @@ class MainViewController: CAPBridgeViewController {
         presentSplash(fadeIn: false) // first launch: continue straight from the launch screen
     }
 
-    /// A full page change started; show the logo if it isn't done within 0.2s.
+    /// A sign-in/sign-out page change started; show the logo if it isn't done within 0.2s.
     func pageLoadStarted() {
         loadingToken += 1
         let token = loadingToken
@@ -185,8 +185,27 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
     private let original: WKNavigationDelegate
     /// Called after each page finishes loading (used to end the opening animation).
     var onPageLoaded: (() -> Void)?
-    /// Called when a full page change starts (main frame).
+    /// Called when a page change that's part of signing in or out starts.
     var onPageStarted: (() -> Void)?
+    /// True from the first sign-in page until glym itself has loaded again.
+    private var inAuthFlow = false
+    /// True when the navigation about to start should show the logo screen.
+    private var coverNextLoad = false
+
+    private static func isAuthRelated(_ url: URL?) -> Bool {
+        guard let url = url else { return false }
+        let host = (url.host ?? "").lowercased()
+        if host == "appleid.apple.com" || host.hasSuffix("base44.com") || host.hasSuffix("base44.app") {
+            return true
+        }
+        let path = url.path.lowercased()
+        if ["login", "logout", "signin", "sign-in", "signup", "sign-up", "auth", "callback", "oauth"]
+            .contains(where: { path.contains($0) }) {
+            return true
+        }
+        let query = (url.query ?? "").lowercased()
+        return ["access_token=", "code=", "id_token=", "from_url="].contains(where: { query.contains($0) })
+    }
 
     init(original: WKNavigationDelegate) {
         self.original = original
@@ -231,6 +250,11 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
         }
         let method = navigationAction.request.httpMethod ?? "GET"
         let target = NavigationLogger.describe(navigationAction.request.url)
+        if frame == "main" {
+            let authRelated = NavigationLogger.isAuthRelated(navigationAction.request.url)
+            if authRelated { inAuthFlow = true }
+            coverNextLoad = authRelated || inAuthFlow
+        }
         let handler: (WKNavigationActionPolicy) -> Void = { policy in
             debugLog("🔎 NAV \(frame) \(method) \(target) -> \(policy == .allow ? "allowed" : "BLOCKED/opened outside")")
             decisionHandler(policy)
@@ -242,7 +266,8 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        onPageStarted?()
+        if coverNextLoad { onPageStarted?() }
+        coverNextLoad = false
         original.webView?(webView, didStartProvisionalNavigation: navigation)
     }
 
@@ -264,6 +289,10 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         debugLog("🔎 NAV loaded \(NavigationLogger.describe(webView.url))")
+        // Back on glym itself: the sign-in flow is over.
+        if (webView.url?.host ?? "").lowercased().hasSuffix("glymdot.com") {
+            inAuthFlow = false
+        }
         onPageLoaded?()
         #if DEBUG
         // One line of layout facts, to diagnose gaps at the top/bottom of the screen.
