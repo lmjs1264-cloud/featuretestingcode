@@ -8,6 +8,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
+        // Same as glym's tab bar, so nothing behind the app ever shows as black.
+        window?.backgroundColor = UIColor(red: 0x23 / 255.0, green: 0x24 / 255.0, blue: 0x29 / 255.0, alpha: 1)
         window?.rootViewController = MainViewController()
         window?.makeKeyAndVisible()
 

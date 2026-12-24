@@ -150,19 +150,18 @@ class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         guard let webView = webView else { return }
-        // Match glym's dark background so page changes (e.g. during sign-in)
-        // never flash white.
-        let glymBackground = UIColor(red: 0x1d / 255.0, green: 0x1e / 255.0, blue: 0x22 / 255.0, alpha: 1)
-        view.backgroundColor = glymBackground
-        webView.backgroundColor = glymBackground
-        webView.scrollView.backgroundColor = glymBackground
-        webView.isOpaque = false
+        // glym's dark colors. The web view stays solid (not see-through), so any
+        // area the page doesn't paint, like the strip under the tab bar, shows
+        // the tab bar's color instead of the black window behind it.
+        let tabBarColor = UIColor(red: 0x23 / 255.0, green: 0x24 / 255.0, blue: 0x29 / 255.0, alpha: 1)
+        webView.isOpaque = true
+        webView.backgroundColor = tabBarColor
+        webView.scrollView.backgroundColor = tabBarColor
         if #available(iOS 15.0, *) {
-            // The area iOS shows outside the web page (defaults to black in dark mode).
-            webView.underPageBackgroundColor = glymBackground
+            webView.underPageBackgroundColor = tabBarColor
         }
-        // glym's web pages already pad for the notch and home bar themselves, so the
-        // outer page shouldn't add its own spacing or rubber-band as a whole.
+        // The page itself handles the notch and home bar, so the outer view adds no
+        // spacing and doesn't rubber-band as a whole.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.bounces = false
         webView.scrollView.alwaysBounceVertical = false
