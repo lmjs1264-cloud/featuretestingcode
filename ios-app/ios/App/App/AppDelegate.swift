@@ -70,7 +70,24 @@ class MainViewController: CAPBridgeViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        addHomeBarFiller()
         presentSplash(fadeIn: false) // first launch: continue straight from the launch screen
+    }
+
+    /// Paints the home-bar area at the very bottom of the screen in the tab bar's
+    /// color, so it never shows as a black strip under glym's tab bar.
+    private func addHomeBarFiller() {
+        let filler = UIView()
+        filler.backgroundColor = UIColor(red: 0x23 / 255.0, green: 0x24 / 255.0, blue: 0x29 / 255.0, alpha: 1)
+        filler.isUserInteractionEnabled = false
+        filler.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(filler)
+        NSLayoutConstraint.activate([
+            filler.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            filler.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            filler.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            filler.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
+        ])
     }
 
     /// A sign-in/sign-out page change started; show the logo if it isn't done within 0.2s.
