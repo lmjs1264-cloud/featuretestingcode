@@ -1,7 +1,6 @@
 import UIKit
 import Capacitor
 import WebKit
-import LocalAuthentication
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -104,11 +103,7 @@ class MainViewController: CAPBridgeViewController {
             logo.widthAnchor.constraint(equalToConstant: 200),
             logo.heightAnchor.constraint(equalToConstant: 200)
         ])
-        if let lock = lockView {
-            view.insertSubview(overlay, belowSubview: lock) // the Face ID lock stays on top
-        } else {
-            view.addSubview(overlay)
-        }
+        view.addSubview(overlay)
         splash = overlay
         splashLogo = logo
         splashShownAt = Date()
@@ -152,122 +147,8 @@ class MainViewController: CAPBridgeViewController {
         }
     }
 
-    // MARK: Face ID app lock
-    // When turned on (glym Settings → Face ID lock), opening glym, or returning to it
-    // after a minute away, asks for Face ID (or the passcode). glym's content is
-    // hidden in the app switcher while the lock is on.
-    private var lockView: UIView?
-    private var isAuthenticating = false
-    private var backgroundedAt: Date?
-    private static let relockAfter: TimeInterval = 60
-
-    private func setUpAppLock() {
-        let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(appWillResignActive),
-                           name: UIApplication.willResignActiveNotification, object: nil)
-        center.addObserver(self, selector: #selector(appDidEnterBackground),
-                           name: UIApplication.didEnterBackgroundNotification, object: nil)
-        center.addObserver(self, selector: #selector(appWillEnterForeground),
-                           name: UIApplication.willEnterForegroundNotification, object: nil)
-        center.addObserver(self, selector: #selector(appDidBecomeActive),
-                           name: UIApplication.didBecomeActiveNotification, object: nil)
-        if AppLock.isEnabled {
-            showLock(locked: true) // cold start: locked until Face ID succeeds
-        }
-    }
-
-    @objc private func appWillResignActive() {
-        // Cover glym in the app switcher (not while the Face ID prompt itself is up).
-        if AppLock.isEnabled && !isAuthenticating && lockView == nil {
-            showLock(locked: false)
-        }
-    }
-
-    @objc private func appDidEnterBackground() {
-        backgroundedAt = Date()
-    }
-
-    @objc private func appWillEnterForeground() {
-        guard AppLock.isEnabled, let since = backgroundedAt else { return }
-        if Date().timeIntervalSince(since) >= MainViewController.relockAfter {
-            showLock(locked: true)
-        }
-    }
-
-    @objc private func appDidBecomeActive() {
-        guard let lock = lockView else { return }
-        if lock.tag == 1 {
-            if !isAuthenticating { unlock() }
-        } else {
-            hideLock() // only a privacy cover, no unlock needed
-        }
-    }
-
-    /// locked = true needs Face ID to remove; false is just a privacy cover.
-    private func showLock(locked: Bool) {
-        if let existing = lockView {
-            if locked { existing.tag = 1; (existing.viewWithTag(42) as? UIButton)?.isHidden = false }
-            return
-        }
-        let cover = UIView(frame: view.bounds)
-        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        cover.backgroundColor = MainViewController.glymBlue
-        cover.tag = locked ? 1 : 0
-
-        let logo = UIImageView(image: UIImage(named: "SplashLogo"))
-        logo.contentMode = .scaleAspectFit
-        logo.translatesAutoresizingMaskIntoConstraints = false
-        cover.addSubview(logo)
-
-        let button = UIButton(type: .system)
-        button.tag = 42
-        button.setTitle("Unlock with \(AppLock.biometryName)", for: .normal)
-        button.titleLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
-        button.setTitleColor(MainViewController.glymBlue, for: .normal)
-        button.backgroundColor = .white
-        button.layer.cornerRadius = 14
-        button.contentEdgeInsets = UIEdgeInsets(top: 14, left: 28, bottom: 14, right: 28)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.addTarget(self, action: #selector(unlockTapped), for: .touchUpInside)
-        button.isHidden = !locked
-        cover.addSubview(button)
-
-        NSLayoutConstraint.activate([
-            logo.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
-            logo.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
-            logo.widthAnchor.constraint(equalToConstant: 200),
-            logo.heightAnchor.constraint(equalToConstant: 200),
-            button.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
-            button.bottomAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.bottomAnchor, constant: -48)
-        ])
-        view.addSubview(cover) // added last, so it sits above the loading screen too
-        lockView = cover
-    }
-
-    @objc private func unlockTapped() { unlock() }
-
-    private func unlock() {
-        guard !isAuthenticating else { return }
-        isAuthenticating = true
-        AppLock.authenticate(reason: "Unlock glym") { [weak self] success in
-            guard let self = self else { return }
-            self.isAuthenticating = false
-            if success { self.hideLock() }
-        }
-    }
-
-    private func hideLock() {
-        guard let cover = lockView else { return }
-        lockView = nil
-        UIView.animate(withDuration: 0.25, animations: { cover.alpha = 0 }) { _ in
-            cover.removeFromSuperview()
-        }
-    }
-
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
-        bridge?.registerPluginInstance(AppLockPlugin())
-        setUpAppLock()
         guard let webView = webView else { return }
         // Match glym's dark background so page changes (e.g. during sign-in)
         // never flash white.
@@ -445,88 +326,5 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
             return original
         }
         return super.forwardingTarget(for: aSelector)
-    }
-}
-
-// MARK: - Face ID app lock (shared state + JavaScript bridge)
-
-enum AppLock {
-    private static let key = "glymAppLockEnabled"
-
-    static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: key) }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
-    }
-
-    /// "faceID", "touchID", "opticID" or "none" (no biometrics set up on this phone).
-    static var biometry: String {
-        let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return "none" }
-        switch context.biometryType {
-        case .faceID: return "faceID"
-        case .touchID: return "touchID"
-        default:
-            if #available(iOS 17.0, *), context.biometryType == .opticID { return "opticID" }
-            return "none"
-        }
-    }
-
-    static var biometryName: String {
-        switch biometry {
-        case "touchID": return "Touch ID"
-        case "opticID": return "Optic ID"
-        case "faceID": return "Face ID"
-        default: return "Passcode"
-        }
-    }
-
-    /// Face ID / Touch ID, falling back to the phone's passcode.
-    static func authenticate(reason: String, completion: @escaping (Bool) -> Void) {
-        let context = LAContext()
-        context.localizedFallbackTitle = "Use Passcode"
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            DispatchQueue.main.async { completion(false) }
-            return
-        }
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
-            DispatchQueue.main.async { completion(success) }
-        }
-    }
-}
-
-/// window.Capacitor.Plugins.AppLock in glym's web code:
-///   getStatus()            -> { available, enabled, biometry }
-///   setEnabled({enabled})  -> { enabled }   (asks for Face ID first)
-@objc(AppLockPlugin)
-public class AppLockPlugin: CAPPlugin, CAPBridgedPlugin {
-    public let identifier = "AppLockPlugin"
-    public let jsName = "AppLock"
-    public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "getStatus", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setEnabled", returnType: CAPPluginReturnPromise)
-    ]
-
-    @objc func getStatus(_ call: CAPPluginCall) {
-        let biometry = AppLock.biometry
-        let passcodeSet = LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
-        call.resolve([
-            "available": passcodeSet,
-            "enabled": AppLock.isEnabled,
-            "biometry": biometry
-        ])
-    }
-
-    @objc func setEnabled(_ call: CAPPluginCall) {
-        let enabled = call.getBool("enabled") ?? false
-        let reason = enabled ? "Turn on \(AppLock.biometryName) lock for glym" : "Turn off \(AppLock.biometryName) lock for glym"
-        AppLock.authenticate(reason: reason) { success in
-            if success {
-                AppLock.isEnabled = enabled
-                call.resolve(["enabled": enabled])
-            } else {
-                call.reject("Not verified. The lock setting wasn't changed.")
-            }
-        }
     }
 }
