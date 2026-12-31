@@ -78,5 +78,10 @@
 	<false/>
 	<key>NSCalendarsUsageDescription</key>
 	<string>glym adds calls you schedule to your calendar when you tap Add to Calendar.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>googlecalendar</string>
+		<string>ms-outlook</string>
+	</array>
 </dict>
 </plist>

@@ -454,9 +454,46 @@ public class CalendarEventPlugin: CAPPlugin, CAPBridgedPlugin, EKEventEditViewDe
     public let identifier = "CalendarEventPlugin"
     public let jsName = "CalendarEvent"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "add", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "add", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "installedApps", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openApp", returnType: CAPPluginReturnPromise)
     ]
     private let store = EKEventStore()
+
+    /// Calendar apps glym can open (each must also be listed under
+    /// LSApplicationQueriesSchemes in Info.plist).
+    private static let appURLs: [String: String] = [
+        "google": "googlecalendar://",
+        "outlook": "ms-outlook://"
+    ]
+
+    /// { google: true/false, outlook: true/false } — which apps are installed.
+    @objc func installedApps(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            var result: [String: Bool] = [:]
+            for (name, link) in CalendarEventPlugin.appURLs {
+                if let url = URL(string: link) {
+                    result[name] = UIApplication.shared.canOpenURL(url)
+                }
+            }
+            call.resolve(result)
+        }
+    }
+
+    /// openApp({ app: "google" | "outlook" }) -> { opened: true/false }
+    @objc func openApp(_ call: CAPPluginCall) {
+        guard let name = call.getString("app"),
+              let link = CalendarEventPlugin.appURLs[name],
+              let url = URL(string: link) else {
+            call.reject("Unknown app.")
+            return
+        }
+        DispatchQueue.main.async {
+            UIApplication.shared.open(url, options: [:]) { opened in
+                call.resolve(["opened": opened])
+            }
+        }
+    }
     private var pendingCall: CAPPluginCall?
 
     private static func date(_ text: String?) -> Date? {
