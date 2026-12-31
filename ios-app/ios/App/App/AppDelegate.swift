@@ -77,8 +77,21 @@ class MainViewController: CAPBridgeViewController {
 
     /// Paints the home-bar area at the very bottom of the screen in the tab bar's
     /// color, so it never shows as a black strip under glym's tab bar.
+    private var homeBarFiller: UIView?
+
+    /// Called from the page (see ThemeColorReporter) with the tab bar's real color.
+    func setHomeBarColor(_ color: UIColor) {
+        guard let filler = homeBarFiller else { return }
+        UIView.animate(withDuration: 0.2) { filler.backgroundColor = color }
+        webView?.backgroundColor = color
+        webView?.scrollView.backgroundColor = color
+        if #available(iOS 15.0, *) { webView?.underPageBackgroundColor = color }
+        view.window?.backgroundColor = color
+    }
+
     private func addHomeBarFiller() {
         let filler = UIView()
+        homeBarFiller = filler
         filler.backgroundColor = UIColor(red: 0x23 / 255.0, green: 0x24 / 255.0, blue: 0x29 / 255.0, alpha: 1)
         filler.isUserInteractionEnabled = false
         filler.translatesAutoresizingMaskIntoConstraints = false
@@ -169,6 +182,10 @@ class MainViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(ManageSubscriptionsPlugin())
         guard let webView = webView else { return }
+        let reporter = ThemeColorReporter(controller: self)
+        webView.configuration.userContentController.add(reporter, name: ThemeColorReporter.name)
+        webView.configuration.userContentController.addUserScript(
+            WKUserScript(source: ThemeColorReporter.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         // glym's dark colors. The web view stays solid (not see-through), so any
         // area the page doesn't paint, like the strip under the tab bar, shows
         // the tab bar's color instead of the black window behind it.
@@ -370,5 +387,55 @@ public class ManageSubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         }
+    }
+}
+
+// MARK: - Keep the home-bar strip the same color as glym's tab bar
+
+/// The page tells the app the tab bar's actual (opaque) color whenever it may have
+/// changed: page loads, light/dark theme switches, pages with or without a tab bar.
+final class ThemeColorReporter: NSObject, WKScriptMessageHandler {
+    static let name = "glymTheme"
+    private weak var controller: MainViewController?
+
+    init(controller: MainViewController) {
+        self.controller = controller
+    }
+
+    static let script = """
+    (function(){
+      function parse(c){var m=(c||'').match(/rgba?\\(([^)]+)\\)/);if(!m)return null;
+        var p=m[1].split(',').map(function(x){return parseFloat(x);});
+        return {r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1};}
+      function blend(top,under){if(!top)return under;if(!under||top.a>=1)return top;var a=top.a;
+        return {r:top.r*a+under.r*(1-a),g:top.g*a+under.g*(1-a),b:top.b*a+under.b*(1-a),a:1};}
+      var last='';
+      function report(){
+        var body=document.body;if(!body)return;
+        var bg=parse(getComputedStyle(body).backgroundColor);
+        if(!bg||bg.a===0)bg=parse(getComputedStyle(document.documentElement).backgroundColor);
+        var nav=null,navs=document.querySelectorAll('nav');
+        for(var i=0;i<navs.length;i++){var s=getComputedStyle(navs[i]);var r=navs[i].getBoundingClientRect();
+          if(s.position==='fixed'&&r.height>0&&Math.abs(r.bottom-innerHeight)<2){nav=navs[i];break;}}
+        var c=nav?blend(parse(getComputedStyle(nav).backgroundColor),bg):bg;
+        if(!c||c.a===0)return;
+        var out=Math.round(c.r)+','+Math.round(c.g)+','+Math.round(c.b);
+        if(out!==last){last=out;try{window.webkit.messageHandlers.glymTheme.postMessage(out);}catch(e){}}
+      }
+      var queued=false;function soon(){if(queued)return;queued=true;
+        setTimeout(function(){queued=false;report();},150);}
+      new MutationObserver(soon).observe(document.documentElement,
+        {attributes:true,childList:true,subtree:true,attributeFilter:['class','style']});
+      try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',soon);}catch(e){}
+      window.addEventListener('load',soon);soon();
+    })();
+    """
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let text = message.body as? String else { return }
+        let parts = text.split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 3 else { return }
+        let color = UIColor(red: parts[0] / 255, green: parts[1] / 255, blue: parts[2] / 255, alpha: 1)
+        DispatchQueue.main.async { [weak self] in self?.controller?.setHomeBarColor(color) }
     }
 }
