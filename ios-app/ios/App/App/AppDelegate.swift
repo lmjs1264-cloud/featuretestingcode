@@ -196,7 +196,7 @@ class MainViewController: CAPBridgeViewController {
 /// 1. prints every page the app opens to the Xcode console (lines start with "🔎 NAV"),
 ///    showing only the address and the NAMES of query parameters, never their values;
 /// 2. ignores cancelled/interrupted loads (normal during sign-in redirects) instead of
-///    showing the "Can't reach Glymdot" page. Real connection errors still show it.
+///    showing the "Can't reach glym" page. Real connection errors still show it.
 final class NavigationLogger: NSObject, WKNavigationDelegate {
     private let original: WKNavigationDelegate
     /// Called after each page finishes loading (used to end the opening animation).

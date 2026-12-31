@@ -3,7 +3,7 @@
 // It never edits or deletes phone contacts; it only ADDS one when the person
 // taps "Save to iPhone Contacts" (saveToPhoneContacts). No npm packages.
 //
-// Inside the Glymdot iPhone/Android app: opens the phone's contact screen.
+// Inside the glym. iPhone app: opens the phone's contact screen.
 // Chrome on Android (website): opens Chrome's contact picker (can pick several).
 // Other browsers: contactsMode() returns "none", so hide the button.
 
@@ -54,7 +54,7 @@ async function askPermission() {
   let s = await plugin().checkPermissions();
   if (s.contacts !== "granted") s = await plugin().requestPermissions();
   if (s.contacts !== "granted") {
-    throw new Error("Contacts access is off. Turn it on in your phone's Settings > Glymdot > Contacts.");
+    throw new Error("Contacts access is off. Turn it on in your phone's Settings > glym. > Contacts.");
   }
 }
 
@@ -113,7 +113,7 @@ export async function pickPhoneContacts() {
     }
   }
 
-  throw new Error("Importing phone contacts works in the Glymdot iPhone or Android app.");
+  throw new Error("Importing phone contacts works in the glym. iPhone app.");
 }
 
 /**
@@ -141,7 +141,7 @@ export async function saveToPhoneContacts(contact) {
     return contactId;
   } catch (e) {
     if (/permission/i.test(String(e?.message))) {
-      throw new Error("Contacts access is off. Turn it on in your phone's Settings > Glymdot > Contacts.");
+      throw new Error("Contacts access is off. Turn it on in your phone's Settings > glym. > Contacts.");
     }
     throw e;
   }
