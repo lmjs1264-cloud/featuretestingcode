@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import WebKit
+import StoreKit
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -166,6 +167,7 @@ class MainViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        bridge?.registerPluginInstance(ManageSubscriptionsPlugin())
         guard let webView = webView else { return }
         // glym's dark colors. The web view stays solid (not see-through), so any
         // area the page doesn't paint, like the strip under the tab bar, shows
@@ -335,5 +337,38 @@ final class NavigationLogger: NSObject, WKNavigationDelegate {
             return original
         }
         return super.forwardingTarget(for: aSelector)
+    }
+}
+
+// MARK: - Apple's "manage this app's subscription" sheet
+
+/// window.Capacitor.Plugins.ManageSubscriptions.show() in glym's web code opens
+/// Apple's own sheet for glym's subscription (change plan or cancel), inside the app.
+/// Resolves { shown: true }, or { shown: false } if it couldn't open (the web code
+/// then falls back to Apple's Subscriptions page).
+@objc(ManageSubscriptionsPlugin)
+public class ManageSubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ManageSubscriptionsPlugin"
+    public let jsName = "ManageSubscriptions"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "show", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func show(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard #available(iOS 15.0, *),
+                  let scene = self.bridge?.viewController?.view.window?.windowScene else {
+                call.resolve(["shown": false])
+                return
+            }
+            Task { @MainActor in
+                do {
+                    try await AppStore.showManageSubscriptions(in: scene)
+                    call.resolve(["shown": true])
+                } catch {
+                    call.resolve(["shown": false])
+                }
+            }
+        }
     }
 }
