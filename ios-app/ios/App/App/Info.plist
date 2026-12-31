@@ -74,5 +74,7 @@
 	<string>glym uses your camera to take a photo of a business card so it can fill in the contact for you.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>glym lets you choose a photo, like a business card, to fill in a contact for you.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>
