@@ -2,6 +2,8 @@ import UIKit
 import Capacitor
 import WebKit
 import StoreKit
+import EventKit
+import EventKitUI
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -181,6 +183,7 @@ class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(ManageSubscriptionsPlugin())
+        bridge?.registerPluginInstance(CalendarEventPlugin())
         guard let webView = webView else { return }
         let reporter = ThemeColorReporter(controller: self)
         webView.configuration.userContentController.add(reporter, name: ThemeColorReporter.name)
@@ -437,5 +440,72 @@ final class ThemeColorReporter: NSObject, WKScriptMessageHandler {
         guard parts.count == 3 else { return }
         let color = UIColor(red: parts[0] / 255, green: parts[1] / 255, blue: parts[2] / 255, alpha: 1)
         DispatchQueue.main.async { [weak self] in self?.controller?.setHomeBarColor(color) }
+    }
+}
+
+// MARK: - "Add to Calendar" with iPhone's own New Event screen
+
+/// window.Capacitor.Plugins.CalendarEvent.add({ title, start, end, notes, location })
+/// start/end are ISO date strings. Opens iPhone's New Event screen, pre-filled; the
+/// person picks the calendar (Apple, Google, Outlook… whatever is on their phone)
+/// and taps Add. Resolves { added: true } or { added: false } if they cancel.
+@objc(CalendarEventPlugin)
+public class CalendarEventPlugin: CAPPlugin, CAPBridgedPlugin, EKEventEditViewDelegate {
+    public let identifier = "CalendarEventPlugin"
+    public let jsName = "CalendarEvent"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "add", returnType: CAPPluginReturnPromise)
+    ]
+    private let store = EKEventStore()
+    private var pendingCall: CAPPluginCall?
+
+    private static func date(_ text: String?) -> Date? {
+        guard let text = text else { return nil }
+        let full = ISO8601DateFormatter()
+        full.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = full.date(from: text) { return d }
+        return ISO8601DateFormatter().date(from: text)
+    }
+
+    @objc func add(_ call: CAPPluginCall) {
+        guard let start = CalendarEventPlugin.date(call.getString("start")) else {
+            call.reject("Missing or invalid start date.")
+            return
+        }
+        let end = CalendarEventPlugin.date(call.getString("end")) ?? start.addingTimeInterval(30 * 60)
+        let present = {
+            DispatchQueue.main.async {
+                let event = EKEvent(eventStore: self.store)
+                event.title = call.getString("title") ?? "Call"
+                event.startDate = start
+                event.endDate = end
+                event.notes = call.getString("notes")
+                event.location = call.getString("location")
+                let editor = EKEventEditViewController()
+                editor.eventStore = self.store
+                editor.event = event
+                editor.editViewDelegate = self
+                self.pendingCall = call
+                self.bridge?.viewController?.present(editor, animated: true)
+            }
+        }
+        if #available(iOS 17.0, *) {
+            present() // iOS 17+: this screen needs no calendar permission
+        } else {
+            store.requestAccess(to: .event) { granted, _ in
+                if granted {
+                    present()
+                } else {
+                    call.reject("Calendar access is off. Turn it on in Settings > glym. > Calendars.")
+                }
+            }
+        }
+    }
+
+    public func eventEditViewController(_ controller: EKEventEditViewController,
+                                        didCompleteWith action: EKEventEditViewAction) {
+        controller.dismiss(animated: true)
+        pendingCall?.resolve(["added": action == .saved])
+        pendingCall = nil
     }
 }

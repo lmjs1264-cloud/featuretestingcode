@@ -76,5 +76,7 @@
 	<string>glym lets you choose a photo, like a business card, to fill in a contact for you.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCalendarsUsageDescription</key>
+	<string>glym adds calls you schedule to your calendar when you tap Add to Calendar.</string>
 </dict>
 </plist>
