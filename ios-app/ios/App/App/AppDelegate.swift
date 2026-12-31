@@ -179,6 +179,18 @@ class MainViewController: CAPBridgeViewController {
         }
         // The page itself handles the notch and home bar, so the outer view adds no
         // spacing and doesn't rubber-band as a whole.
+        // App only: no pinch, double-tap or tap-to-type zoom (the website keeps zoom).
+        let noZoom = """
+        (function(){function f(){var m=document.querySelector('meta[name=viewport]');
+        if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}
+        m.content='width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';}
+        f();document.addEventListener('DOMContentLoaded',f);})();
+        """
+        webView.configuration.userContentController.addUserScript(
+            WKUserScript(source: noZoom, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        webView.scrollView.pinchGestureRecognizer?.isEnabled = false
+        webView.scrollView.minimumZoomScale = 1
+        webView.scrollView.maximumZoomScale = 1
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.bounces = false
         webView.scrollView.alwaysBounceVertical = false
